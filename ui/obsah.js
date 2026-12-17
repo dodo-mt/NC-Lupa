@@ -119,6 +119,8 @@ async function aplikujKontext() {
     selLabel = c.label;
     $('obScope').value = c.label;
   }
+  else if (c.q) { sel = { customer_id: null, job_id: null }; selLabel = ''; $('obScope').value = ''; }   // hľadanie nástroja: celé L:\
+  if (c.q) { $('obQ').value = c.q; $('obQ').focus(); $('obQ').select(); }
   updateEstimate();
 }
 window.aplikujKontext = aplikujKontext;
@@ -347,6 +349,7 @@ async function boot() {
     selLabel = c.label;
     $('obScope').value = c.label;
   }
+  if (c.q) { $('obQ').value = c.q; $('obQ').focus(); $('obQ').select(); }
   $('obQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   $('obGo').onclick = go;
   $('obStop').onclick = stop;

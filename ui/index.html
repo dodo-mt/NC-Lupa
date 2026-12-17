@@ -88,6 +88,7 @@
           <div class="compl" id="compl" hidden></div>
           <button type="button" class="odl-head" id="odlHead" hidden></button>
           <div class="machines" id="machines" hidden></div>
+          <button type="button" class="btn" id="toolsBtn" hidden title="Súhrn nástrojov všetkých NC programov zákazky, každý nástroj raz">Nástroje</button>
         </div>
         <!-- úplnosť vybraného podpriečinka (diel vo vnorenej zákazke) – pod úplnosťou zákazky -->
         <div class="compl compl-dir" id="complDir" hidden></div>
@@ -194,6 +195,8 @@
   <div class="qp-box tl-box" role="dialog" aria-modal="true" aria-labelledby="tlTitle">
     <div class="qp-head">
       <div class="qp-title"><div class="qp-name" id="tlTitle">Zoznam nástrojov</div><div class="qp-path" id="tlScope"></div></div>
+      <label class="tl-odl" title="Každý nástroj raz, s počtom programov, v ktorých sa volá"><input type="checkbox" id="tlSum" checked> Súhrn bez opakovania</label>
+      <label class="tl-odl" title="Zoznam nástrojov zvlášť pre každý stroj (stroj sa berie z hlavičky programu)"><input type="checkbox" id="tlMach"> Podľa stroja</label>
       <label class="tl-odl" title="Len programy v priečinku odladené (lupa.ini: odladene_priecinky)"><input type="checkbox" id="tlOdl"> Len odladené programy</label>
       <button type="button" class="btn" id="tlClose" title="Zavrieť (Esc)">Zavrieť</button>
     </div>

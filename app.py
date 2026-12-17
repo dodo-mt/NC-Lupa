@@ -357,7 +357,7 @@ class Api:
         if not p.get("job_id"):
             return {"ok": False, "error": "Vyber zákazku alebo priečinok v zákazke."}
         base, args = self._tl_vyber(p)
-        subory = self._q("SELECT f.id, f.name, f.path, p.rel_path AS folder" + base + " ORDER BY p.rel_path, f.name", args)
+        subory = self._q("SELECT f.id, f.name, f.ext, f.path, p.rel_path AS folder" + base + " ORDER BY p.rel_path, f.name", args)
         if len(subory) > TL_MAX_SUBOROV:
             return {"ok": False, "error": f"Rozsah je príliš veľký ({len(subory)} programov, najviac {TL_MAX_SUBOROV}) – "
                                           "vyber priečinok stroja alebo zapni „len odladené“."}
@@ -365,10 +365,18 @@ class Api:
                        " WHERE j.id = ?", (int(p["job_id"]),))
         zaklad = info[0] if info else {"job": "", "customer": ""}
 
+        podla_stroja = bool(p.get("podla_stroja"))
+
+        def stroj_programu(f):
+            """Stroj z hlavičky programu – rovnako ako štítky strojov pri zákazke (stroje.machines)."""
+            import stroje
+            raw, znak = stroje.read_head(f["path"])
+            return (stroje.short_name(raw) or raw) if raw else znak or config.MACHINE_EXTS.get(f["ext"]) or ""
+
         def nacitaj(f):
             try:
                 with open(f["path"], "rb") as fh:
-                    return {"nazov": f["name"], "priecinok": f["folder"],
+                    return {"nazov": f["name"], "priecinok": f["folder"], "stroj": stroj_programu(f) if podla_stroja else "",
                             "nastroje": nastroje.parsuj(obsah.dekoduj(fh.read()))["nastroje"], "chyba": ""}
             except OSError as e:
                 return {"nazov": f["name"], "priecinok": f["folder"], "nastroje": [],
@@ -381,10 +389,14 @@ class Api:
             hlavicka.append(("Priečinok", p["rel"]))
         hlavicka.append(("Programy", ("len odladené, " if p.get("odladene") else "") + f"{len(programy)}"))
         hlavicka.append(("Dátum", time.strftime("%d.%m.%Y %H:%M")))
-        tex = nastroje.zostav_text(hlavicka, programy)
-        navrh = re.sub(r"[^\w.-]+", "_", f"nastroje_{zaklad['job']}" + (f"_{p['rel']}" if p.get("rel") else "")) + ".txt"
+        suhrn = bool(p.get("suhrn"))
+        polozky: dict = {}   # {riadok textu: názov nástroja} – klik na riadok súhrnu = hľadať v obsahu
+        tex = (nastroje.zostav_suhrn(hlavicka, programy, podla_stroja, polozky) if suhrn
+               else nastroje.zostav_text(hlavicka, programy))
+        navrh = re.sub(r"[^\w.-]+", "_", f"nastroje_{'suhrn_' if suhrn else ''}{'stroje_' if suhrn and podla_stroja else ''}{zaklad['job']}"
+                       + (f"_{p['rel']}" if p.get("rel") else "")) + ".txt"
         return {"ok": True, "text": tex, "programov": len(programy), "chyb": sum(1 for x in programy if x["chyba"]),
-                "nazov_suboru": navrh}
+                "nazov_suboru": navrh, "polozky": {str(k): v for k, v in polozky.items()}}
 
     def save_text_file(self, text: str, nazov: str) -> dict:
         """Uložiť ako text: dialóg Uložiť (predvolene Plocha – na L: Lupa nezapisuje), súbor sa po uložení otvorí."""
@@ -705,6 +717,29 @@ class Api:
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": f"Kopírovanie zlyhalo: {e}"}
+
+    def part_hits(self, q: str) -> list[dict]:
+        """Diely pre menu pod poľom hľadania: názvy výkresov / modelov / NC programov (PDF, MODEL, NC) podľa časti názvu,
+        bez prípony a bez písmena revízie na konci ('19604-06A' a '19604-06B' = diel '19604-06'). Jeden diel = jeden
+        riadok: {diel, jobs: [job_id], zakaziek, zmena}. Najprv diely, ktorých názov začína hľadaným textom, potom novšie."""
+        q = (q or "").strip()
+        if len(q) < 4:
+            return []
+        rows = self._q("SELECT f.name, f.job_id, f.modified FROM files f WHERE f.ftype IN ('PDF', 'MODEL', 'NC')"
+                       " AND f.name LIKE ? ESCAPE '!' LIMIT 5000", (f"%{_like_escape(q)}%",))
+        diely: dict[str, dict] = {}
+        for r in rows:
+            zaklad = r["name"].rsplit(".", 1)[0] if "." in r["name"] else r["name"]
+            diel = re.sub(r"(?<=\d)[A-Za-z]$", "", zaklad.strip())
+            if not diel:
+                continue
+            d = diely.setdefault(diel.upper(), {"diel": diel, "jobs": {}, "zmena": 0})
+            d["jobs"][r["job_id"]] = max(d["jobs"].get(r["job_id"], 0), r["modified"] or 0)
+            d["zmena"] = max(d["zmena"], r["modified"] or 0)
+        ql = q.lower()
+        out = sorted(diely.values(), key=lambda d: (not d["diel"].lower().startswith(ql), -d["zmena"]))[:20]
+        return [{"diel": d["diel"], "zakaziek": len(d["jobs"]), "zmena": d["zmena"],
+                 "jobs": [j for j, _ in sorted(d["jobs"].items(), key=lambda kv: -kv[1])[:40]]} for d in out]
 
     def search(self, params: dict) -> dict:
         """Hľadanie + filtre.

@@ -469,9 +469,22 @@ function idRank(term, name) {
 }
 
 function folderHits() {
-  const terms = state.similar ? [] : state.q.split(/\s+/).filter((t) => t && !/[*?]/.test(t) && /\d{3}/.test(t));
-  if (!terms.length) return { items: [], more: 0 };
-  const best = (name) => Math.min(...terms.map((t) => idRank(t, name)));
+  const all = state.similar ? [] : state.q.split(/\s+/).filter((t) => t && !/[*?]/.test(t));
+  const terms = all.filter((t) => /\d{3}/.test(t));
+  // text bez číslic (od 3 znakov, napr. 'Bobst') hľadá zákazníka podľa časti názvu, bez ohľadu na diakritiku
+  const words = all.filter((t) => t.length >= 3 && !/\d/.test(t));
+  if (!terms.length && !words.length) return { items: [], more: 0 };
+  const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const wordRank = (name) => {
+    const n = plain(name);
+    let r = 9;
+    for (const w of words.map(plain)) {
+      if (!n.includes(w)) return 9;   // všetky slová musia sedieť
+      r = n.startsWith(w) ? 2 : 3;
+    }
+    return r;
+  };
+  const best = (name) => (terms.length ? Math.min(...terms.map((t) => idRank(t, name))) : 9);
   // rovnaká zhoda: nové značenie (OD…) pred starým (čisté číslo), potom novšie pred staršími
   const od = (h) => (/^OD/i.test(h.name) ? 0 : 1);
   const cmp = (a, b) => a.r - b.r || od(a) - od(b)
@@ -480,8 +493,9 @@ function folderHits() {
   const hits = [];
   for (const c of state.tree) {
     // zákazník podľa čísla pred pomlčkou ('100919-Unitek…'), inak časť názvu
-    const rc = Math.min(best(c.name.split('-')[0]), best(c.name));
+    const rc = Math.min(best(c.name.split('-')[0]), best(c.name), words.length && !terms.length ? wordRank(c.name) : 9);
     if (rc < 9) hits.push({ kind: 'cust', r: rc, name: c.name, c });
+    if (!terms.length) continue;   // samotný text hľadá len zákazníkov
     for (const j of c.jobs) {
       const r = best(j.name);
       if (r < 9) hits.push({ kind: 'job', r, name: j.name, c, j });
@@ -497,11 +511,24 @@ function folderHits() {
   return { items, more: hits.length - items.length };
 }
 
+const FMENU_PART = 4;   // najviac dielov v menu
+let partTok = 0;
 function updateFolderMenu() {
   const { items, more } = folderHits();
   fmenu = { items, more, cur: 0 };
-  if (!items.length || document.activeElement !== $('q')) { closeFolderMenu(); return; }
-  renderFolderMenu();
+  const tok = ++partTok;
+  const term = state.similar ? '' : state.q.split(/\s+/).filter((t) => t.length >= 4 && !/[*?]/.test(t)).sort((a, b) => b.length - a.length)[0] || '';
+  if (!items.length) closeFolderMenu(); else if (document.activeElement === $('q')) renderFolderMenu();
+  if (!term) return;
+  api.part_hits(term).then((parts) => {
+    if (tok !== partTok || document.activeElement !== $('q') || !parts || !parts.length) return;
+    const cur = fmenu.items.length ? fmenu.items[fmenu.cur] : null;
+    fmenu.items = [...fmenu.items.filter((h) => h.kind !== 'part'),
+      ...parts.slice(0, FMENU_PART).map((p) => ({ kind: 'part', name: p.diel, p }))];
+    fmenu.cur = Math.max(0, cur ? fmenu.items.indexOf(cur) : 0);
+    fmenu.more += Math.max(0, parts.length - FMENU_PART);
+    renderFolderMenu();
+  }).catch(() => {});
 }
 
 function renderFolderMenu() {
@@ -510,8 +537,14 @@ function renderFolderMenu() {
   let last = '';
   fmenu.items.forEach((h, i) => {
     if (h.kind !== last) {
-      out.push(`<div class="fm-head">${h.kind === 'job' ? 'Zákazky' : 'Zákazníci'}</div>`);
+      out.push(`<div class="fm-head">${h.kind === 'job' ? 'Zákazky' : h.kind === 'part' ? 'Diely' : 'Zákazníci'}</div>`);
       last = h.kind;
+    }
+    if (h.kind === 'part') {
+      const n = h.p.zakaziek;
+      out.push(`<button type="button" class="dd-item fm-item${i === fmenu.cur ? ' cur' : ''}" data-i="${i}" tabindex="-1">
+        <span class="nm">${highlight(h.name)}</span><span class="fm-sub">${n} ${n === 1 ? 'zákazka' : n >= 2 && n <= 4 ? 'zákazky' : 'zákaziek'}</span><span class="fm-yr" title="Posledná zmena súboru s týmto dielom: ${esc(fmtDate(h.p.zmena))}">${h.p.zmena ? new Date(h.p.zmena * 1000).getFullYear() : ''}</span></button>`);
+      return;
     }
     const yr = h.kind === 'job' && h.j.changed ? new Date(h.j.changed * 1000).getFullYear() : '';
     const sub = h.kind === 'job'
@@ -541,6 +574,16 @@ function closeFolderMenu() {
 async function chooseFolder(i) {
   const h = fmenu.items[i];
   if (!h) return;
+  if (h.kind === 'part') {
+    // jedna zákazka = rovno otvoriť; viac = menu sa zmení na zoznam týchto zákaziek (diel sa dá spresniť výberom)
+    const hits = h.p.jobs.map((id) => findJob(id)).filter(Boolean)
+      .map((f) => ({ kind: 'job', r: 0, name: f.job.name, c: f.cust, j: f.job }));
+    if (hits.length > 1) { fmenu = { items: hits, more: Math.max(0, h.p.zakaziek - hits.length), cur: 0 }; renderFolderMenu(); return; }
+    closeFolderMenu();
+    clearSearchQuiet();
+    if (hits.length) await gotoJob(hits[0].j.id, '');
+    return;
+  }
   closeFolderMenu();
   clearSearchQuiet();
   if (h.kind === 'job') {
@@ -992,6 +1035,9 @@ function renderHead() {
   renderOdlHead(f && !state.similar && !all ? f : null);
   renderLinks(f && !state.similar && !all ? f.job.id : null);
   renderMachines(f && !state.similar && !all ? f.job.id : null, state.sel ? state.sel.rel : '');
+  const tb = $('toolsBtn');
+  tb.hidden = !(f && !state.similar && !all);
+  if (f) tb.onclick = () => openToolList(f.job.id, '');
 
   const n = state.total;
   let cnt = '';
@@ -1276,13 +1322,18 @@ async function loadTools(f) {
   const maRozmery = r.nastroje.some((n) => n.d || n.r || n.r2 || n.lc || n.l || n.ll);
   const rozmery = (n) => [n.d && `D${n.d}`, n.r && `r${n.r}`, n.r2 && `r2 ${n.r2}`, n.lc && `Lc${n.lc}`, n.l && `L${n.l}`, n.ll && `LL${n.ll}`].filter(Boolean).join(' ');
   box.innerHTML = `<div class="dt-h">Nástroje programu (${r.nastroje.length})</div>
-    <table class="dt-tbl"><thead><tr>${maT ? '<th>T</th>' : ''}<th>Názov</th>${maRozmery ? '<th>Rozmery</th>' : ''}<th class="r">Volaní</th></tr></thead><tbody>${
-      r.nastroje.map((n, i) => `<tr data-i="${i}" title="Otvoriť v NC Editore na riadku ${n.prvy}">${maT ? `<td class="mono">${esc(n.cislo)}</td>` : ''}<td>${esc(n.nazov || (n.cislo ? '' : n.t))}</td>${maRozmery ? `<td class="mono">${esc(rozmery(n))}</td>` : ''}<td class="r">${n.pocet}</td></tr>`).join('')
+    <table class="dt-tbl"><thead><tr>${maT ? '<th>T</th>' : ''}<th>Názov</th>${maRozmery ? '<th>Rozmery</th>' : ''}<th class="r">Volaní</th><th></th></tr></thead><tbody>${
+      r.nastroje.map((n, i) => `<tr data-i="${i}" title="Otvoriť v NC Editore na riadku ${n.prvy}">${maT ? `<td class="mono">${esc(n.cislo)}</td>` : ''}<td>${esc(n.nazov || (n.cislo ? '' : n.t))}</td>${maRozmery ? `<td class="mono">${esc(rozmery(n))}</td>` : ''}<td class="r">${n.pocet}</td><td><button type="button" class="iconbtn t-find" data-i="${i}" title="Hľadať tento nástroj v obsahu programov" aria-label="Hľadať nástroj">&#128269;</button></td></tr>`).join('')
     }</tbody></table>`;
   box.querySelector('tbody').onclick = async (e) => {
     const tr = e.target.closest('tr');
     if (!tr) return;
     const n = r.nastroje[Number(tr.dataset.i)];
+    if (e.target.closest('.t-find')) {
+      const nazov = n.nazov || n.t || '';
+      if (nazov) openContentSearch({ q: nazov });
+      return;
+    }
     const res = await api.open_in_editor(f.id, n.prvy);
     if (res && res.ok === false) toast(res.error);
   };
@@ -1308,7 +1359,7 @@ async function tlBuild() {
   const mine = tl;
   tlMsg('Načítavam programy…');
   $('tlInfo').textContent = '';
-  const params = { job_id: mine.jobId, rel: mine.rel, odladene: $('tlOdl').checked };
+  const params = { job_id: mine.jobId, rel: mine.rel, odladene: $('tlOdl').checked, suhrn: $('tlSum').checked, podla_stroja: $('tlMach').checked };
   const e = await api.tools_list_estimate(params);
   if (mine !== tl) return;
   if (!e.ok) { tlMsg(e.error); return; }
@@ -1324,10 +1375,28 @@ async function tlBuild() {
   if (!r.ok) { tlMsg(r.error); $('tlInfo').textContent = ''; return; }
   mine.text = r.text;
   mine.name = r.nazov_suboru;
-  $('tlText').textContent = r.text;
+  renderTlText(r.text, r.polozky);
   $('tlSave').disabled = $('tlPrintBtn').disabled = $('tlCopy').disabled = false;
   $('tlInfo').textContent = `${r.programov} programov` + (r.chyb ? ` · ${r.chyb} sa nedalo prečítať` : '')
     + (params.odladene ? '' : e.odl_files ? ` · z toho ${e.odl_files} odladených` : '');
+}
+
+// Text zoznamu; riadky nástrojov súhrnu (polozky = {riadok: názov}) sú klikateľné – otvoria hľadanie v obsahu programov
+function renderTlText(text, polozky) {
+  const box = $('tlText');
+  box.textContent = '';
+  if (!polozky || !Object.keys(polozky).length) { box.textContent = text; return; }
+  text.split('\n').forEach((line, i) => {
+    const nazov = polozky[i];
+    const el = document.createElement(nazov ? 'a' : 'span');
+    el.textContent = line + '\n';
+    if (nazov) {
+      el.className = 'tl-pol';
+      el.title = `Hľadať „${nazov}“ v obsahu programov`;
+      el.onclick = () => openContentSearch({ q: nazov });
+    }
+    box.appendChild(el);
+  });
 }
 
 function closeToolList() {
@@ -1339,6 +1408,8 @@ function closeToolList() {
 function bindToolList() {
   $('tlClose').onclick = closeToolList;
   $('tlOdl').addEventListener('change', tlBuild);
+  $('tlSum').addEventListener('change', () => { $('tlMach').disabled = !$('tlSum').checked; tlBuild(); });
+  $('tlMach').addEventListener('change', tlBuild);
   $('tlSave').onclick = async () => {
     if (!tl || !tl.text) return;
     const r = await api.save_text_file(tl.text, tl.name);

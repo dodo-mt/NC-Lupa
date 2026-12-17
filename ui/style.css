@@ -1030,3 +1030,8 @@ td.c-sim { white-space: nowrap; font-variant-numeric: tabular-nums; }
   white-space: pre-wrap;
   box-shadow: 0 6px 20px rgba(0,0,0,.2);
 }
+
+.tl-pol { cursor: pointer; }
+.tl-pol:hover { background: var(--accent-soft); }
+.t-find { font-size: 12px; opacity: .7; }
+.t-find:hover { opacity: 1; }

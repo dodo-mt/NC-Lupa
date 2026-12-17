@@ -102,3 +102,40 @@ def test_zostav_text_nastrojoveho_listu():
     bez_cisla = nastroje.zostav_text([("Zákazka", "X")], [{"nazov": "s.mpf", "nastroje": [
         {"t": "FRE-D32", "cislo": "", "nazov": "FRE-D32"}, {"t": "VRT", "cislo": "", "nazov": "VRT"}]}]).splitlines()
     assert bez_cisla[-2:] == ["  FRE-D32", "  VRT"]                        # bez čísel len názov
+
+
+def test_suhrn_bez_opakovania_a_podla_stroja():
+    n = lambda c, nz: {"cislo": c, "nazov": nz, "pocet": 1}  # noqa: E731
+    programy = [
+        {"stroj": "DMC 160 U", "nastroje": [n("12", "Freza D10"), n("2", "Vrtak")]},
+        {"stroj": "DMC 160 U", "nastroje": [n("12", "Freza D10")]},
+        {"stroj": "", "nastroje": [n("12", "Freza D10")]},
+    ]
+    hl = [("Zákazka", "OD1")]
+    pol: dict = {}
+    t = nastroje.zostav_suhrn(hl, programy, False, pol)
+    assert t.count("Freza D10") == 1 and "(3×)" in t and "Spolu 2 rôznych nástrojov" in t
+    assert sorted(pol.values()) == ["Freza D10", "Vrtak"]
+    assert all(t.split("\n")[i].strip() for i in pol)
+    pol2: dict = {}
+    t2 = nastroje.zostav_suhrn(hl, programy, True, pol2)
+    assert "DMC 160 U · 2 programy · 2 nástroje" in t2 and "Neznámy stroj · 1 program · 1 nástroj" in t2
+    assert t2.index("DMC 160 U") < t2.index("Neznámy stroj") and "(2×)" in t2
+    assert len(pol2) == 3
+
+
+def test_diely_zluca_reviziu_a_pripony():
+    import app
+
+    class Stub:
+        def _q(self, sql, args=()):
+            return [{"name": "19604-06A.pdf", "job_id": 1, "modified": 10},
+                    {"name": "19604-06B.stp", "job_id": 2, "modified": 20},
+                    {"name": "19604-06A.h", "job_id": 1, "modified": 30},
+                    {"name": "P1-19604.H", "job_id": 3, "modified": 5}]
+
+    r = app.Api.part_hits(Stub(), "19604")
+    d = {x["diel"]: x for x in r}
+    assert set(d) == {"19604-06", "P1-19604"}
+    assert d["19604-06"]["zakaziek"] == 2 and d["19604-06"]["jobs"] == [1, 2] and d["19604-06"]["zmena"] == 30
+    assert app.Api.part_hits(Stub(), "196") == []
