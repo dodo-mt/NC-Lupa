@@ -2,6 +2,10 @@
 
 Presunuté z CLAUDE.md bez zmeny textu, od najnovšej verzie. Aktuálna verzia je v `config.VERSION`.
 
+**1.19.2**: **dôvod zhody pri podobných výkresoch**: v stĺpci Podobnosť je za percentami „3/4“ (koľko pohľadov hľadaného výkresu má v tomto výkrese pár, podobnosť od 0,6) a tooltip ukáže oba smery zhody (hľadaný → výkres, výkres → hľadaný; do skóre sa berie slabší) a počty pohľadov s párom v oboch výkresoch. Algoritmus ani odtlačky sa nezmenili (`ViewIndex.search_ex`, `similar()` vracia `sim_info`).
+
+**1.19.1**: tlačidlo „Nástroje“ je malé, s ikonou, vpravo vedľa počtu súborov (hlavička zákazky ostáva ako bola).
+
 **1.19.0**: **diely v menu pod poľom hľadania**: od 4 znakov menu ukáže aj skupinu „Diely“ – názvy výkresov, modelov a NC programov (PDF, MODEL, NC) podľa časti názvu, bez prípony a bez písmena revízie na konci (`19604-06A` a `19604-06B` = jeden diel `19604-06`). Riadok: názov dielu, v koľkých zákazkách je a rok poslednej zmeny. Enter / klik: pri jednej zákazke sa otvorí v strome, pri viacerých sa menu zmení na zoznam týchto zákaziek. `Api.part_hits` (jeden dotaz nad `files`, bez zmeny skenera).
 
 **1.18.0**: (1) **hľadanie zákazníka podľa mena**: text bez číslic (od 3 znakov, napr. „Bobst“) v poli hľadania ukáže v menu zákazníkov s takým názvom (bez ohľadu na diakritiku a veľkosť písmen; pri viacerých slovách musia sedieť všetky). (2) **Súhrn nástrojov zákazky bez opakovania** v okne Zoznam nástrojov (pole „Súhrn bez opakovania“, predvolene zapnuté): každý nástroj raz, s rozmermi a počtom programov, ktoré ho volajú; pole „Podľa stroja“ ho rozdelí podľa stroja z hlavičky programu (rovnaké pravidlá ako štítky strojov). (3) **Tlačidlo „Nástroje“** v hlavičke vybranej zákazky otvorí súhrn celej zákazky. (4) **Hľadanie podľa nástroja**: klik na riadok súhrnu alebo lupa v tabuľke „Nástroje programu“ otvorí hľadanie v obsahu programov s predvyplneným názvom nástroja (celé L:\).

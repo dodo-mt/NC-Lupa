@@ -921,7 +921,7 @@ td.c-date, td.c-size { color: var(--muted-2); font-variant-numeric: tabular-nums
 
 /* --- podobné výkresy --- */
 .files:not(.sim-on) .c-sim { display: none; }
-.c-sim { width: 120px; }
+.c-sim { width: 150px; }
 td.c-sim { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .simbar {
   display: inline-block;
@@ -1035,3 +1035,9 @@ td.c-sim { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tl-pol:hover { background: var(--accent-soft); }
 .t-find { font-size: 12px; opacity: .7; }
 .t-find:hover { opacity: 1; }
+.tools-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; font-size: 12px; font-weight: 600;
+  color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.tools-btn:hover { background: var(--accent-soft); color: #1e3a8a; border-color: transparent; }
+.tools-btn[hidden] { display: none; }
+.sim-p { color: var(--muted); }
+.sim-c { display: inline-flex; align-items: center; gap: 6px; }

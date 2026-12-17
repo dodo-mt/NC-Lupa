@@ -1120,7 +1120,12 @@ function simCell(f) {
   if (!state.similar) return '';
   if (f.query) return '<span class="sim-q">hľadaný</span>';
   const p = simPct(f);
-  return `<span class="simbar" aria-hidden="true"><i style="width:${p}%"></i></span><span class="sim-v">${p} %</span>`;
+  const i = f.sim_info;
+  // „3/4“ = koľko pohľadov hľadaného výkresu má pár v tomto výkrese; tooltip: celý dôvod zhody
+  const pary = i ? `<span class="sim-p"> · ${i.pq_ok}/${i.pq}</span>` : '';
+  const tip = i ? `Tvar ${p} % (berie sa slabší smer)\nHľadaný → tento: ${Math.round(i.fwd * 100)} %\nTento → hľadaný: ${Math.round(i.back * 100)} %\n`
+    + `Pohľady hľadaného s párom: ${i.pq_ok} z ${i.pq}\nPohľady tohto výkresu s párom: ${i.pd_ok} z ${i.pd}` : '';
+  return `<span class="sim-c" title="${esc(tip)}"><span class="simbar" aria-hidden="true"><i style="width:${p}%"></i></span><span class="sim-v">${p} %${pary}</span></span>`;
 }
 
 function simTag(f) {

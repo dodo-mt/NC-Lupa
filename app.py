@@ -844,9 +844,11 @@ class Api:
             idx, paths = self._prints_index()
         except Exception as e:  # napr. chýba numpy
             return {"ok": False, "error": f"Podobné výkresy nie sú k dispozícii: {e}"}
-        scores = idx.search(pr[0]["views"])
         # kandidátov viac, filter vlastníka sa uplatní až na riadkoch súborov
-        order = scores.argsort()[::-1][:SIMILAR_LIMIT * (5 if owner else 1) + 1]
+        k = SIMILAR_LIMIT * (5 if owner else 1) + 1
+        scores, info = idx.search_ex(pr[0]["views"], k)   # info = dôvod zhody (stĺpec Podobnosť)
+        order = scores.argsort()[::-1][:k]
+        info = {paths[i]: d for i, d in info.items()}
         sim = {paths[i]: float(scores[i]) for i in order if scores[i] >= SIMILAR_MIN and paths[i] != path}
         sim[path] = 1.0
         rows = []
@@ -860,6 +862,7 @@ class Api:
                 f" WHERE f.path IN ({','.join('?' * len(part))})", part)
         for r in rows:
             r["sim"] = sim[r["path"]]
+            r["sim_info"] = info.get(r["path"])
             r["query"] = r["id"] == file_id
         rows = [r for r in rows if r["query"] or not owner or r["owner"] == owner]
         rows.sort(key=lambda r: (not r["query"], -r["sim"]))

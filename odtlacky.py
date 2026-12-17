@@ -142,6 +142,7 @@ def clean(path: str) -> np.ndarray:
 # ---------------------------------------------------------------------------
 VGRID = 16            # mriežka odtlačku pohľadu (hrubšia = tolerantnejšia ku kótam)
 MAX_VIEWS = 8
+VIEW_OK = 0.6         # od akej podobnosti sa pohľad pokladá za „má pár“ (len zobrazenie dôvodu zhody)
 COARSE = 300          # rozlíšenie hrubej mapy na hľadanie zhlukov (dlhšia strana)
 DILATE = 1            # o koľko buniek sa zhluky rozširujú (spájajú blízke čiary)
 
@@ -278,10 +279,8 @@ class ViewIndex:
             self.mat[a:a + self.CHUNK] = np.round(v / sc[:, None]).astype(np.int8)
             self.scale[a:a + self.CHUNK] = sc
 
-    def search(self, blob: bytes) -> np.ndarray:
-        """Podobnosť (0..1) hľadaného listu (pack()) ku každému výkresu v indexe."""
-        if not blob or not self.n:
-            return np.zeros(self.n, np.float32)
+    def _matrix(self, blob: bytes):
+        """Podobnosť každého pohľadu každého výkresu s každým pohľadom hľadaného: (s: V×Q, váhy hľadaných pohľadov)."""
         qw, qg = _grids(blob)
         nq = len(qw)
         g = _blur(qg)
@@ -292,11 +291,39 @@ class ViewIndex:
             part = (self.mat[a:a + self.CHUNK].astype(np.float32) @ q) * self.scale[a:a + self.CHUNK, None]
             s[a:a + self.CHUNK] = part.reshape(len(part), nq, 8).max(axis=2)
         np.clip(s, 0, 1, out=s)
+        return s, qw
+
+    def _smery(self, s: np.ndarray, qw: np.ndarray):
         # smer hľadaný -> výkres: pre každý hľadaný pohľad najlepší pohľad výkresu
         fwd = np.maximum.reduceat(s, self.starts, axis=0) @ qw
         # smer výkres -> hľadaný: každý pohľad výkresu má mať pár v hľadanom
         back = np.add.reduceat(s.max(axis=1) * self.weight, self.starts)
+        return fwd, back
+
+    def search(self, blob: bytes) -> np.ndarray:
+        """Podobnosť (0..1) hľadaného listu (pack()) ku každému výkresu v indexe."""
+        if not blob or not self.n:
+            return np.zeros(self.n, np.float32)
+        s, qw = self._matrix(blob)
+        fwd, back = self._smery(s, qw)
         return np.minimum(fwd, back)
+
+    def search_ex(self, blob: bytes, k: int) -> tuple[np.ndarray, dict]:
+        """Ako search, a k `k` najpodobnejším výkresom aj podrobnosti zhody: {i: {fwd, back, pq, pq_ok, pd, pd_ok}} –
+        zhoda smerov (hľadaný -> výkres, výkres -> hľadaný) a koľko pohľadov má pár (podobnosť >= VIEW_OK)."""
+        if not blob or not self.n:
+            return np.zeros(self.n, np.float32), {}
+        s, qw = self._matrix(blob)
+        fwd, back = self._smery(s, qw)
+        ends = np.append(self.starts[1:], len(self.weight))
+        score = np.minimum(fwd, back)
+        info = {}
+        for i in score.argsort()[::-1][:k]:
+            blok = s[self.starts[i]:ends[i]]
+            info[int(i)] = {"fwd": float(fwd[i]), "back": float(back[i]), "pq": int(blok.shape[1]),
+                            "pq_ok": int((blok.max(axis=0) >= VIEW_OK).sum()),
+                            "pd": int(blok.shape[0]), "pd_ok": int((blok.max(axis=1) >= VIEW_OK).sum())}
+        return score, info
 
 
 def views(path: str) -> list[tuple[float, bytes]]:

@@ -139,3 +139,18 @@ def test_diely_zluca_reviziu_a_pripony():
     assert set(d) == {"19604-06", "P1-19604"}
     assert d["19604-06"]["zakaziek"] == 2 and d["19604-06"]["jobs"] == [1, 2] and d["19604-06"]["zmena"] == 30
     assert app.Api.part_hits(Stub(), "196") == []
+
+
+def test_podobnost_dovod_zhody():
+    import numpy as np
+    import odtlacky as o
+
+    rng = np.random.default_rng(1)
+    a, b, c = (rng.integers(0, 255, o.VGRID * o.VGRID, dtype=np.uint8).tobytes() for _ in range(3))
+    q = o.pack([(0.6, a), (0.4, b)])
+    idx = o.ViewIndex([o.pack([(0.5, a), (0.5, b)]), o.pack([(1.0, c)])])
+    s, info = idx.search_ex(q, 2)
+    assert np.allclose(s, idx.search(q))
+    assert s[0] > s[1]
+    assert info[0]["pq"] == 2 and info[0]["pq_ok"] == 2 and info[0]["pd"] == 2 and info[0]["pd_ok"] == 2
+    assert info[1]["pq_ok"] < 2
