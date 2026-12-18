@@ -14,7 +14,7 @@ import odladene
 from nc_parsery import stroje as _stroje_json
 
 # Verzia aplikácie – zvyšovať pri každom vydaní (zobrazuje sa v UI, ikone skenu, logu a vo vlastnostiach exe)
-VERSION = "1.19.2"
+VERSION = "1.20.0"
 
 # Priečinok programu (pri PyInstaller exe = priečinok s exe). Lupa beží z lokálnej kópie
 # v %LOCALAPPDATA% (launcher.py) – spúšťač jej v LUPA_HOME odovzdá svoj priečinok (L:\_Nastroje\lupa),
@@ -36,6 +36,9 @@ _DEFAULTS = {
     "customers": "",
     "odladene_priecinky": "odlad*, zo*stroja*",   # priečinky s odladenými NC programami: odladené, Zo stroja (odladene.py)
     "exclude": "",
+    "tc_cesta": "",         # Total Commander (TOTALCMD64.EXE); prázdne = hľadať v registri a v c:\totalcmd
+    "tree_dblclick": "tc",  # dvojklik v strome: tc (Total Commander, ak je; inak Prieskumník) | prieskumnik | nic
+    "tc_panel": "aktivny",  # nová záložka v paneli: aktivny | lavy | pravy
     # CNC listy (listy.py): listy_mena, listy_priecinky, listy_obsah, listy_obsah_min, listy_minutes
     **listy.DEFAULTS,
     "scan_minutes": "60",   # ikona skenu: bežný sken každých N minút
@@ -79,6 +82,26 @@ def _load_ini(*paths: Path) -> dict:
 
 
 _ini = _load_ini(INI_PATH)
+
+
+def najdi_tc(cesta: str | None = None) -> str | None:
+    """Total Commander: zadaná cesta (predvolene tc_cesta z lupa.ini), registre, c:\\totalcmd. Nenájdený = None."""
+    kand = [(_ini.get("tc_cesta", "") if cesta is None else cesta).strip()]
+    try:
+        import winreg
+        for hive, sub in ((winreg.HKEY_CURRENT_USER, r"Software\Ghisler\Total Commander"),
+                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Ghisler\Total Commander"),
+                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Ghisler\Total Commander")):
+            try:
+                with winreg.OpenKey(hive, sub) as k:
+                    inst = winreg.QueryValueEx(k, "InstallDir")[0]
+                    kand += [os.path.join(inst, "TOTALCMD64.EXE"), os.path.join(inst, "TOTALCMD.EXE")]
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    kand += [r"c:\totalcmd\TOTALCMD64.EXE", r"c:\totalcmd\TOTALCMD.EXE"]
+    return next((c for c in kand if c and os.path.isfile(c)), None)
 
 
 def _num(s: str, default: float) -> float:

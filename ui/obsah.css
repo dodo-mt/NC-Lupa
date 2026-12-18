@@ -75,3 +75,4 @@ body.obsah-page { overflow: hidden; user-select: text; }
 .ob-dlg-m { font-size: 13.5px; color: var(--muted-2); line-height: 1.5; margin-bottom: 16px; }
 .ob-dlg-b { display: flex; justify-content: flex-end; gap: 8px; }
 .ob-dlg-b .btn { flex: none; min-width: 100px; }
+#obTc[hidden] { display: none; }

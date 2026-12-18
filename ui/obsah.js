@@ -243,7 +243,7 @@ async function compareMarked() {
 
 function enableActions() {
   const on = selIdx >= 0;
-  ['obEditor', 'obOpen', 'obTree', 'obFolder', 'obCopy'].forEach((id) => { $(id).disabled = !on; });
+  ['obEditor', 'obOpen', 'obTree', 'obFolder', 'obTc', 'obCopy'].forEach((id) => { $(id).disabled = !on; });
 }
 let ctxTok = 0;
 const ctxSoon = debounce(showContext, 70);
@@ -342,6 +342,7 @@ function confirmDlg(html) {
 async function boot() {
   api = window.pywebview.api;
   init = await api.get_init();
+  try { $('obTc').hidden = !(await api.tc_dostupny()); } catch (_) { $('obTc').hidden = true; }
   buildGroups();
   const c = init.ctx || {};
   if (c.label) {
@@ -382,6 +383,7 @@ async function boot() {
   $('obOpen').onclick = () => act((h) => api.open_file(h.file_id));
   $('obTree').onclick = () => act((h) => api.show_in_tree(h.file_id));
   $('obFolder').onclick = () => act((h) => api.open_folder(h.file_id));
+  $('obTc').onclick = () => act((h) => api.open_in_tc(h.file_id));
   $('obCopy').onclick = () => act(async (h) => { const r = await api.copy_text(h.path); msg(r.ok ? 'Cesta skopírovaná' : r.error); return r; });
   $('obClose').onclick = () => api.close();
   $('obQpClose').onclick = closePreview;

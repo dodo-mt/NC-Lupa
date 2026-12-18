@@ -52,6 +52,14 @@ FIELDS = [
      "Vzory oddelené čiarkou, predvolene odlad*, zo*stroja* (odladené, Zo stroja).", BOTH),
     ("zvoncek_dni", "Lupa", "Zvonček – predvolené dni", "int",
      "Počiatočná voľba v menu Nové zákazky (1, 3, 7 alebo 14). Každý si ju vie zmeniť.", LUPA),
+    ("tc_cesta", "Lupa", "Total Commander", "exe",
+     "Cesta k TOTALCMD64.EXE pre príkaz „Otvoriť v Total Commanderi“. Prázdne = nájde sa sám (registre, c:\\totalcmd); "
+     "bez Total Commandera sa príkaz nezobrazí.", LUPA),
+    ("tc_panel", "Lupa", "Total Commander – panel", "select",
+     "V ktorom paneli Total Commandera sa otvorí nová záložka.", LUPA),
+    ("tree_dblclick", "Lupa", "Dvojklik v strome", "select",
+     "Čo urobí dvojklik na zákazníka, zákazku alebo priečinok. Total Commander sa použije len ak je dostupný, "
+     "inak sa otvorí Prieskumník. Jednoklik rozbaľuje ako doteraz.", LUPA),
     ("spravca", "Lupa", "Správca nastavení", "text",
      "Mená Windows oddelené čiarkou – len oni menia nastavenia v Lupe (ikona skenu vždy). "
      "Prázdne = každý.", LUPA),
@@ -67,6 +75,12 @@ RULES = [
 RULE_COMMENT = {
     "stroje": "; skratka = regulárny výraz v texte za „STROJ:“ (prvé pravidlo, ktoré sedí) – okno Nastavenia",
     "stroje_listy": "; skratka = regulárny výraz v mene CNC listu – okno Nastavenia",
+}
+# výber z možností (kind "select"): kľúč -> [(hodnota, text)]
+SELECTS = {
+    "tc_panel": [("aktivny", "Aktívny panel"), ("lavy", "Ľavý panel"), ("pravy", "Pravý panel")],
+    "tree_dblclick": [("tc", "Total Commander (inak Prieskumník)"), ("prieskumnik", "Prieskumník"),
+                      ("nic", "Nič (len rozbaliť / zbaliť)")],
 }
 _KEYS = {f[0] for f in FIELDS}
 
@@ -94,8 +108,11 @@ def read(path: Path, from_tray: bool) -> dict:
     return {
         "path": str(path), "exists": path.exists(), "user": user, "can_edit": can,
         "admins": ini.get("spravca", ""),
+        "tc_najdeny": config.najdi_tc(ini.get("tc_cesta", "")),
         "fields": [{"key": k, "group": g, "label": lab, "kind": kind, "help": h, "effect": eff,
-                    "value": ini.get(k, "")} for k, g, lab, kind, h, eff in FIELDS],
+                    "value": ini.get(k, ""),
+                    "options": [{"v": v, "t": t} for v, t in SELECTS.get(k, [])]}
+                   for k, g, lab, kind, h, eff in FIELDS],
         "rules": [{"section": sec, "title": t, "help": h, "items": rules[sec],
                    "default": [{"name": n, "rx": rx} for rx, n in default]}
                   for sec, t, h, default in RULES],
@@ -119,6 +136,11 @@ def validate(values: dict, rules: dict, from_tray: bool) -> dict:
             err[k] = "Najmenej 1."
         elif k == "zvoncek_dni" and n not in (1, 3, 7, 14):
             err[k] = "Len 1, 3, 7 alebo 14."
+    for k, opts in SELECTS.items():
+        if k in values and values[k] not in {v for v, _t in opts}:
+            err[k] = "Vyber jednu z možností."
+    if values.get("tc_cesta") and not os.path.isfile(values["tc_cesta"]):
+        err["tc_cesta"] = "Súbor sa nenašiel."
     if "spravca" in values and not from_tray:
         admins = [a.strip().lower() for a in str(values["spravca"]).split(",") if a.strip()]
         if admins and _user().lower() not in admins:

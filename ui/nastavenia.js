@@ -37,7 +37,7 @@ function updateDirty() {
   $('stSave').disabled = !data || !data.can_edit || !dirty;
   document.querySelectorAll('.st-field').forEach((el) => {
     const f = data.fields.find((x) => x.key === el.dataset.field);
-    const inp = el.querySelector('input');
+    const inp = el.querySelector('input, select');
     el.classList.toggle('changed', !!f && f.kind !== 'ro' && inp.value.trim() !== String(f.value ?? '').trim());
   });
   if (dirty) { closing = false; msg('Neuložené zmeny', 'warn'); } else if ($('stMsg').classList.contains('warn')) msg('');
@@ -60,16 +60,25 @@ function render() {
     g.fields.map((f) => `<div class="st-field" data-field="${f.key}">
       <label for="f_${f.key}">${esc(f.label)}</label>
       <div class="st-inp">
-        <input type="text" id="f_${f.key}" data-key="${f.key}" class="${f.kind === 'int' ? 'num' : ''}${f.key === 'root' || f.key === 'db' ? ' mono' : ''}"
+        ${f.kind === 'select' ? `<select id="f_${f.key}" data-key="${f.key}" ${ro ? 'disabled' : ''}>${f.options.map((o) => `<option value="${esc(o.v)}"${o.v === f.value ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>` : `<input type="text" id="f_${f.key}" data-key="${f.key}" class="${f.kind === 'int' ? 'num' : ''}${f.key === 'root' || f.key === 'db' ? ' mono' : ''}"
           value="${esc(f.value)}" spellcheck="false" autocomplete="off" ${f.kind === 'ro' || ro ? 'disabled' : ''}
-          ${f.key === 'spravca' && !f.value ? `placeholder="napr. ${esc(data.user)}"` : ''}>
+          ${f.key === 'spravca' && !f.value ? `placeholder="napr. ${esc(data.user)}"` : ''}>`}
+        ${f.kind === 'exe' ? `<button type="button" class="btn" data-browse="${f.key}" ${ro ? 'disabled' : ''}>Vybrať…</button>` : ''}
         <div class="st-h">${esc(f.help)}</div>
+        ${f.key === 'tc_cesta' ? (data.tc_najdeny
+          ? `<div class="st-h">✔ Total Commander nájdený: <span class="mono">${esc(data.tc_najdeny)}</span> – príkaz „Otvoriť v Total Commanderi“ je zapnutý.</div>`
+          : '<div class="st-h"><b>Total Commander sa na tomto počítači nenašiel</b> – príkaz „Otvoriť v Total Commanderi“ a dvojklik naň sa nezobrazujú (otvára sa Prieskumník). Ak ho máš nainštalovaný inde, vyber <span class="mono">TOTALCMD64.EXE</span> tlačidlom Vybrať…; po uložení a reštarte Lupy sa zapne.</div>') : ''}
         ${f.effect ? `<div class="st-eff">Prejaví sa: ${esc(f.effect)}</div>` : ''}
         <div class="st-err" id="e_${f.key}"></div>
       </div></div>`).join('') + '</section>');
   for (const r of data.rules) out.push(rulesCard(r, ro));
   $('stMain').innerHTML = out.join('');
-  document.querySelectorAll('[data-key]').forEach((el) => el.addEventListener('input', updateDirty));
+  document.querySelectorAll('[data-key]').forEach((el) => { el.addEventListener('input', updateDirty); el.addEventListener('change', updateDirty); });
+  document.querySelectorAll('[data-browse]').forEach((b) => b.addEventListener('click', async () => {
+    const r = await api.vyber_exe();
+    if (r && r.ok) { const inp = $(`f_${b.dataset.browse}`); inp.value = r.path; updateDirty(); }
+    else if (r && !r.cancel && r.error) alert(r.error);
+  }));
   for (const r of data.rules) bindRules(r.section, ro);
 }
 

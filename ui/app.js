@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   meta: null,
+  dbl: 'tc',          // dvojklik v strome: tc | prieskumnik | nic (nastavenia)
+  tc: false,           // je nainštalovaný Total Commander (položky „v Total Commanderi“)
   types: {},           // kľúč typu -> {bg, fg, label, order}
   typeKeys: [],
   tree: [],
@@ -264,6 +266,7 @@ async function ensurePositions(jobId) {
 async function onTreeClick(e) {
   const node = e.target.closest('.node');
   if (!node) return;
+  if (e.detail >= 2 && state.dbl !== 'nic' && !e.target.closest('.tw')) return;   // druhý klik dvojkliku: rozbalenie už nastalo, otvorí ho dvojklik (onTreeDblClick)
   if (e.target.closest('.lk.odl')) {            // značka „odladené“: vybrať zákazku a zapnúť filter odladených programov
     state.odladene = true;
     renderListsChip();
@@ -647,6 +650,7 @@ function onTreeContext(e) {
     items.push(['Zbaliť', () => collapseCustomer(c.id)]);
     items.push('-');
     items.push(['Otvoriť priečinok', () => openPath(c.path)]);
+    if (state.tc) items.push(['Otvoriť v Total Commanderi', () => openPathTc(c.path)]);
     items.push(['Hľadať v obsahu programov…', () => openContentSearch({ customer_id: c.id, job_id: null, label: c.name })]);
   } else if (node) {
     const jobId = Number(node.dataset.job);
@@ -658,6 +662,7 @@ function onTreeContext(e) {
     items.push(['Zbaliť všetko pod', () => collapseUnder(jobId, rel)]);
     items.push('-');
     items.push(['Otvoriť priečinok', () => openPath(pos ? pos.path : f.job.path)]);
+    if (state.tc) items.push(['Otvoriť v Total Commanderi', () => openPathTc(pos ? pos.path : f.job.path)]);
     items.push(['Hľadať v obsahu programov…', () => openContentSearch({ customer_id: f.cust.id, job_id: f.job.id, label: `${f.cust.name} \\ ${f.job.name}` })]);
     items.push(['Zoznam nástrojov…', () => openToolList(jobId, rel)]);
   }
@@ -762,6 +767,7 @@ function onFileContext(e) {
   if (f.target != null) items.push(['Prejsť na cieľ odkazu', () => gotoLink(f)]);
   items.push(['Ukázať v strome', () => revealFile(f, false)]);
   items.push(['Otvoriť priečinok', () => openFolder(f.id)]);
+  if (state.tc) items.push(['Otvoriť v Total Commanderi – Ctrl+T', () => openFolderTc(f.id)]);
   items.push('-');
   items.push(['Kopírovať cestu', () => copyText(f.path)]);
   items.push(['Kopírovať názov', () => copyText(f.name)]);
@@ -771,6 +777,50 @@ function onFileContext(e) {
     ? ['Zrušiť filter vlastníka', () => pickOwner('')]
     : [`Len vlastník ${ownerName(f.owner)}`, () => pickOwner(f.owner)]);
   showMenu(e, items);
+}
+
+// Dvojklik na zákazníka / zákazku / priečinok v strome: Total Commander (ak je dostupný), inak Prieskumník
+function onTreeDblClick(e) {
+  const node = e.target.closest('.node');
+  if (!node || e.target.closest('.tw') || state.dbl === 'nic') return;
+  let path;
+  if (node.dataset.cust) {
+    const c = findCust(Number(node.dataset.cust));
+    path = c && c.path;
+  } else {
+    const jobId = Number(node.dataset.job);
+    const rel = node.dataset.rel ?? '';
+    const f = findJob(jobId);
+    if (!f) return;
+    const pos = rel ? (state.positions[jobId] || []).find((p) => p.rel_path === rel) : null;
+    path = pos ? pos.path : f.job.path;
+  }
+  if (!path) return;
+  e.preventDefault();
+  if (state.dbl === 'tc' && state.tc) openPathTc(path); else openPath(path);
+}
+
+async function openPathTc(path) {
+  const r = await api.open_in_tc(null, path);
+  if (!r.ok) toast(r.error);
+}
+
+async function openFolderTc(id) {
+  const r = await api.open_in_tc(id);
+  if (!r.ok) toast(r.error);
+}
+
+// Ctrl+T: vybraný súbor, inak vybraná zákazka / priečinok / zákazník → nová záložka v Total Commanderi
+function openSelectedInTc() {
+  if (!state.tc) return;
+  if (state.selFile != null) { openFolderTc(state.selFile); return; }
+  const sel = state.sel;
+  if (!sel) return;
+  if (!sel.job) { const c = findCust(sel.cust); if (c) openPathTc(c.path); return; }
+  const f = findJob(sel.job);
+  if (!f) return;
+  const pos = sel.rel ? (state.positions[sel.job] || []).find((p) => p.rel_path === sel.rel) : null;
+  openPathTc(pos ? pos.path : f.job.path);
 }
 
 async function openPath(path) {
@@ -1601,6 +1651,7 @@ function renderDetail() {
     <div class="d-btns">
       <button type="button" class="btn primary" id="btnOpen">Otvoriť</button>
       <button type="button" class="btn" id="btnFolder">Otvoriť priečinok</button>
+      ${state.tc ? '<button type="button" class="btn" id="btnTc" style="flex-basis:100%" title="Otvorí priečinok v Total Commanderi (Ctrl+T)">Otvoriť v Total Commanderi</button>' : ''}
       ${link && f.target ? '<button type="button" class="btn" id="btnLink" style="flex-basis:100%" title="Ukáže v strome zákazku, na ktorú odkaz ukazuje">Prejsť na cieľ odkazu</button>' : ''}
       ${multiJob() ? '<button type="button" class="btn" id="btnGoto" style="flex-basis:100%">Ukázať v strome</button>' : ''}
       ${f.ftype === 'PDF' && !f.query ? `<button type="button" class="btn btn-icon" id="btnSimilar" style="flex-basis:100%" title="Nájde výkresy s podobnými pohľadmi v celom ${esc(state.meta.root)}">
@@ -1612,6 +1663,7 @@ function renderDetail() {
   $('preview').ondblclick = () => openFile(f.id);
   if (f.ftype === 'NC') loadTools(f);
   $('btnFolder').onclick = () => openFolder(f.id);
+  if ($('btnTc')) $('btnTc').onclick = () => openFolderTc(f.id);
   if ($('btnGoto')) $('btnGoto').onclick = () => revealFile(f, false);
   if ($('btnLink')) $('btnLink').onclick = () => gotoLink(f);
   if ($('btnSimilar')) $('btnSimilar').onclick = () => startSimilar(f);
@@ -1662,6 +1714,7 @@ async function openFolder(id) {
 function bind() {
   $('tree').addEventListener('click', onTreeClick);
   $('tree').addEventListener('contextmenu', onTreeContext);
+  $('tree').addEventListener('dblclick', onTreeDblClick);
   $('tree').addEventListener('keydown', onTreeKey);
   $('treeExpand').addEventListener('click', () => {
     // rozbalí len zákazníkov (zákazky so všetkými priečinkami by pri tisícoch zákaziek boli priveľa)
@@ -1838,6 +1891,12 @@ function bind() {
     if (e.key === 'F5' || (e.ctrlKey && (e.key === 'r' || e.key === 'R'))) {
       e.preventDefault();
       reloadData();
+      return;
+    }
+    // Ctrl+T = nová záložka v Total Commanderi
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 't' || e.key === 'T')) {
+      e.preventDefault();
+      openSelectedInTc();
       return;
     }
     // Ctrl+G = prepnúť zoznam ↔ galéria
@@ -2772,6 +2831,7 @@ async function initApp() {
   loadStep('Načítavam databázu…', at(0), at(0.15));
   const meta = await api.get_meta();
   state.meta = meta;
+  try { state.tc = !!(await api.tc_dostupny()); state.dbl = await api.tree_dblclick(); } catch (_) { state.tc = false; }
   meta.types.forEach((t, i) => { state.types[t.key] = { ...t, order: i }; });
   state.typeKeys = meta.types.map((t) => t.key);
   state.typesOn = new Set(state.typeKeys);

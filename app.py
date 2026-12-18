@@ -1002,6 +1002,47 @@ class Api:
             return {"ok": True}
         return {"ok": False, "error": "Nič na otvorenie."}
 
+    def _tc_exe(self) -> str | None:
+        return config.najdi_tc()
+
+    def tc_dostupny(self) -> bool:
+        return self._tc_exe() is not None
+
+    def tree_dblclick(self) -> str:
+        """Nastavenie dvojkliku v strome: tc | prieskumnik | nic."""
+        v = config._ini.get("tree_dblclick", "tc").strip().lower()
+        return v if v in ("tc", "prieskumnik", "nic") else "tc"
+
+    def open_in_tc(self, file_id: int | None = None, folder: str | None = None) -> dict:
+        """Otvorí priečinok v Total Commanderi v novej záložke (/O = bežiaci TC, /T = nová záložka).
+        Pri súbore dá TC kurzor na súbor. Panel: lupa.ini tc_panel = aktivny | lavy | pravy."""
+        exe = self._tc_exe()
+        if not exe:
+            return {"ok": False, "error": "Total Commander sa nenašiel (cestu nastav v Nastaveniach)."}
+        if file_id is not None:
+            path = self._known_file(file_id)
+            if not path or not os.path.exists(path):
+                return {"ok": False, "error": "Súbor neexistuje."}
+        elif folder:
+            known = self._q(
+                "SELECT 1 FROM positions WHERE path = ? UNION SELECT 1 FROM jobs WHERE path = ?"
+                " UNION SELECT 1 FROM customers WHERE path = ?",
+                (folder, folder, folder),
+            )
+            if not known or not os.path.isdir(folder):
+                return {"ok": False, "error": "Priečinok neexistuje."}
+            path = folder
+        else:
+            return {"ok": False, "error": "Nič na otvorenie."}
+        volba = {"lavy": "/L=", "pravy": "/R="}.get(config._ini.get("tc_panel", "aktivny").strip().lower())
+        # TC chce /L="cesta" (úvodzovky okolo hodnoty); bez voľby panela /S = aktívny panel
+        cmd = f'"{exe}" /O /T ' + (f'{volba}"{path}"' if volba else f'/S "{path}"')
+        try:
+            subprocess.Popen(cmd, cwd=os.path.dirname(exe))
+        except OSError as e:
+            return {"ok": False, "error": f"Total Commander sa nepodarilo spustiť: {e}"}
+        return {"ok": True}
+
 
 WEB_STORAGE = config.LOCAL_DIR / "webview"
 
@@ -1150,6 +1191,12 @@ class ObsahApi:
     def open_folder(self, file_id: int) -> dict:
         return self._main.open_folder(file_id=file_id)
 
+    def open_in_tc(self, file_id: int) -> dict:
+        return self._main.open_in_tc(file_id=file_id)
+
+    def tc_dostupny(self) -> bool:
+        return self._main.tc_dostupny()
+
     def show_in_tree(self, file_id: int) -> dict:
         """Ukáže súbor v strome hlavného okna Lupy (a vyvolá ho do popredia)."""
         r = self._main._q("SELECT f.id, f.job_id, p.rel_path AS folder FROM files f JOIN positions p"
@@ -1221,6 +1268,19 @@ class SettingsApi:
     def save(self, values: dict, rules: dict) -> dict:
         import nastavenia
         return nastavenia.save(config.INI_PATH, values or {}, rules or {}, self._from_tray)
+
+    def vyber_exe(self) -> dict:
+        """Dialóg Otvoriť pre cestu k programu (Total Commander)."""
+        if not self._window:
+            return {"ok": False, "error": "Okno nie je dostupné."}
+        try:
+            vyber = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                                    file_types=("Program (*.exe)", "Všetky súbory (*.*)"))
+        except Exception as e:  # noqa: BLE001 – dialóg nesmie zhodiť okno
+            return {"ok": False, "error": str(e)}
+        if not vyber:
+            return {"ok": False, "cancel": True}
+        return {"ok": True, "path": vyber if isinstance(vyber, str) else vyber[0]}
 
     def open_ini(self) -> dict:
         """Otvorí lupa.ini v predvolenom editore (pokročilé nastavenia, komentáre)."""

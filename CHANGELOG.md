@@ -2,6 +2,8 @@
 
 Presunuté z CLAUDE.md bez zmeny textu, od najnovšej verzie. Aktuálna verzia je v `config.VERSION`.
 
+**1.20.0**: **Otvoriť v Total Commanderi**: položka v kontextovom menu súboru, zákazníka, zákazky a priečinka, tlačidlo v detaile súboru a **Ctrl+T** (vybraný súbor, inak vybraná zákazka). Spúšťa `TOTALCMD64.EXE /O /T …` (bežiaci Total Commander, nová záložka; pri súbore kurzor na súbore). Exe sa hľadá v `tc_cesta` (lupa.ini), v registri a v `c:\totalcmd`; bez Total Commandera sa položky nezobrazia. `tc_panel` v lupa.ini: `aktivny` (predvolené) | `lavy` | `pravy`. Cesta k exe a panel sa nastavujú v okne Nastavenia (skupina Lupa, tlačidlo Vybrať…). **Dvojklik** na zákazníka, zákazku alebo priečinok v strome ho otvorí v Total Commanderi (ak je dostupný), inak v Prieskumníku; v Nastaveniach sa dá zmeniť na Prieskumník / nič (`tree_dblclick`). Panel Total Commandera je rozbaľovací zoznam. Prieskumník ostáva v menu. Tlačidlo **Total Commander** je aj v okne Hľadať v obsahu programov (vedľa Priečinok).
+
 **1.19.2**: **dôvod zhody pri podobných výkresoch**: v stĺpci Podobnosť je za percentami „3/4“ (koľko pohľadov hľadaného výkresu má v tomto výkrese pár, podobnosť od 0,6) a tooltip ukáže oba smery zhody (hľadaný → výkres, výkres → hľadaný; do skóre sa berie slabší) a počty pohľadov s párom v oboch výkresoch. Algoritmus ani odtlačky sa nezmenili (`ViewIndex.search_ex`, `similar()` vracia `sim_info`).
 
 **1.19.1**: tlačidlo „Nástroje“ je malé, s ikonou, vpravo vedľa počtu súborov (hlavička zákazky ostáva ako bola).
